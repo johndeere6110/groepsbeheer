@@ -22,7 +22,7 @@ test(async ({ context, APP }) => {
   await wordt(async () => /klopt niet/.test(await p.textContent("#erbijHint")) && (await tabs()).length === 2, "verkeerde beheercode: niet toegevoegd");
   await p.fill("#gCode", ZCODE); await p.click("#bErbijOk");
   await wordt(async () => (await tabs())[1] === "Zaaihulp1" && /Bert/.test(await p.textContent("#wachtLijst")), "Zaaihulp erbij: eigen tabblad met teller, Bert wacht");
-  ok(await p.isHidden("#pushBox") && !/Piet/.test(await p.textContent("#wachtLijst")), "Zaaihulp: geen meldingenblok en niemand van de Perceelkaart");
+  await wordt(async () => await p.isVisible("#pushBox") && /bij Zaaihulp/.test(await p.textContent("#pushTxt")) && !/Piet/.test(await p.textContent("#wachtLijst")), "Zaaihulp: eigen meldingenblok en niemand van de Perceelkaart");
   ok(await p.title() === "(2) Groepsbeheer", "titel telt de wachtenden van alle groepen op");
   await foto(p, "groepen");
 
@@ -36,6 +36,24 @@ test(async ({ context, APP }) => {
   // Vanuit een melding
   await p.goto(APP + "?app=zaaihulp");
   await wordt(async () => await tab("Zaaihulp").getAttribute("aria-pressed") === "true" && /Bert/.test(await p.textContent("#okLijst")), "?app=… uit een melding opent die groep");
+
+  // Beheercode van de Perceelkaart veranderd: de Zaaihulp blijft gewoon bereikbaar, en de nieuwe code vul je in via + Groep
+  G.props.BEHEERCODE = "nieuw-verzonnen-1"; await p.goto(APP + "?app=perceelkaart");
+  await wordt(async () => /klopt niet/.test(await p.textContent("#hint")) && await p.isHidden("#inlog"), "Perceelkaart-code verouderd: melding, geen inlogscherm");
+  await tab("Zaaihulp").click();
+  await wordt(async () => /Bert/.test(await p.textContent("#okLijst")), "de Zaaihulp werkt dan nog");
+  await p.reload(); await p.reload(); await wordt(async () => /Bert/.test(await p.textContent("#okLijst")), "ook na opnieuw openen");
+  ok(JSON.parse(G.props.BEHEER_FOUT).n === 1, "de verouderde code wordt niet steeds opnieuw geprobeerd");
+  await tab("Perceelkaart").click(); await p.click("#bErbij"); await p.fill("#gCode", "nieuw-verzonnen-1"); await p.click("#bErbijOk");
+  await wordt(async () => /Piet/.test(await p.textContent("#wachtLijst")) && (await tabs()).length === 3, "nieuwe code ingevuld: Perceelkaart werkt weer, geen dubbel tabblad");
+  G.props.BEHEERCODE = CODE; await p.click("#bErbij"); await p.selectOption("#gNaam", "Perceelkaart"); await tab("Zaaihulp").click();
+  await wordt(async () => await tab("Zaaihulp").getAttribute("aria-pressed") === "true" && await p.isVisible("#bGroepWeg"), "terug op de Zaaihulp");
+
+  // Nog niet gekoppelde apps: eigen knop, link klaar
+  ok((await p.$$eval("#koppel .btn", b => b.map(x => x.textContent))).join("|") === "Werkplaatsbord koppelen|Meetmaat koppelen", "nog niet gekoppelde apps hebben elk een koppelknop");
+  await p.click("#koppel .btn:has-text('Meetmaat')");
+  ok(await p.inputValue("#gUrl") === URLS.meetmaat && await p.inputValue("#gCode") === "", "Meetmaat koppelen: link staat klaar, code nog leeg");
+  await p.click("#bErbijTerug");
 
   // Weghalen
   await p.click("#bGroepWeg");

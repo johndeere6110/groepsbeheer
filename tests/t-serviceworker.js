@@ -2,17 +2,17 @@
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const { ROOT, URLS, CODE, ok, nieuweGroep, telefoon, klaar } = require("./hulp.js");
 const SCOPE = "https://app.voorbeeld.invalid/groepsbeheer/";
-function start({ G, config, cacheNamen = [], vensters = [] } = {}) {
+function start({ G, config, sleutel = "config", bereik = SCOPE, url = URLS.perceelkaart, cacheNamen = [], vensters = [] } = {}) {
   const luister = {}, meldingen = [], geopend = [], namen = new Set(cacheNamen); let cfg = config;
-  const cache = { match: async k => (k === "config" && cfg ? new Response(JSON.stringify(cfg)) : undefined), put: async (k, r) => { if (k === "config") cfg = await r.json(); }, addAll: async () => {} };
+  const cache = { match: async k => (k === sleutel && cfg ? new Response(JSON.stringify(cfg)) : undefined), put: async (k, r) => { if (k === sleutel) cfg = await r.json(); }, addAll: async () => {} };
   const self = {
     addEventListener: (n, f) => { luister[n] = f; }, skipWaiting() {},
-    registration: { scope: SCOPE, showNotification: async (titel, o) => { meldingen.push(Object.assign({ titel }, o)); } },
+    registration: { scope: bereik, showNotification: async (titel, o) => { meldingen.push(Object.assign({ titel }, o)); } },
     clients: { claim() {}, matchAll: async () => vensters, openWindow: async u => { geopend.push(u); } },
   };
   const ctx = { self, URL, Response, encodeURIComponent, location: new URL(SCOPE + "sw.js"),
     caches: { open: async () => cache, keys: async () => [...namen], delete: async k => namen.delete(k), match: async () => undefined },
-    fetch: async u => { if (!G) throw new Error("geen verbinding"); const x = new URL(u); if (x.origin + x.pathname !== URLS.perceelkaart) throw new Error("verkeerd adres"); return new Response(JSON.stringify(G.get(Object.fromEntries(x.searchParams)))); } };
+    fetch: async u => { if (!G) throw new Error("geen verbinding"); const x = new URL(u); if (x.origin + x.pathname !== url) throw new Error("verkeerd adres"); return new Response(JSON.stringify(G.get(Object.fromEntries(x.searchParams)))); } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8"), ctx);
   const stuur = async (n, e = {}) => { let klaar; luister[n](Object.assign({ waitUntil: x => { klaar = x; } }, e)); await klaar; };
   return { stuur, meldingen, geopend, namen, cfg: () => cfg };
@@ -33,6 +33,15 @@ function start({ G, config, cacheNamen = [], vensters = [] } = {}) {
   ok(s.meldingen.length === 3 && s.meldingen[2].tag === "groepsbeheer", "nog een push zonder nieuws: algemene melding, geen herhaling");
   s = start({ config }); await s.stuur("push");
   ok(s.meldingen.length === 1 && /iets nieuws/.test(s.meldingen[0].body), "push zonder verbinding: toch een algemene melding");
+
+  const Z = nieuweGroep(); telefoon(Z, "tel-bert", "Bert", "Android 13");
+  const zaai = { bereik: SCOPE + "meld/g1/", sleutel: "config-g1", url: URLS.zaaihulp, config: { url: URLS.zaaihulp, beheer: CODE, naam: "Zaaihulp", laatst: 0 } };
+  s = start(Object.assign({ G: Z }, zaai)); await s.stuur("push");
+  ok(s.meldingen.length === 1 && /Bert/.test(s.meldingen[0].body) && s.meldingen[0].data.url === "./?groep=g1", "eigen melding van een andere app: tekst bij zijn eigen script, opent zijn eigen tabblad");
+  await s.stuur("notificationclick", { notification: { close() {}, data: s.meldingen[0].data } });
+  ok(s.geopend.join() === SCOPE + "?groep=g1", "tikken opent de app zelf, niet het bereik van de service worker");
+  s = start(zaai); await s.stuur("push");
+  ok(/de groep van Zaaihulp/.test(s.meldingen[0].body), "zonder verbinding: de algemene melding noemt de app");
 
   const melding = { notification: { close() {}, data: { url: "./?app=Zaaihulp" } } };
   s = start(); await s.stuur("notificationclick", melding);

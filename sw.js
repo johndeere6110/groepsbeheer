@@ -1,6 +1,6 @@
 // Groepsbeheer service worker: nodig om als app te installeren en voor de pushmeldingen.
 // Verkeer naar de groepsscripts (script.google.com) gaat er niet doorheen.
-const CACHE = "groepsbeheer-v1";
+const CACHE = "groepsbeheer-v2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png",
   "./fonts/barlow-latin-400-normal.woff2", "./fonts/barlow-latin-600-normal.woff2"];
 

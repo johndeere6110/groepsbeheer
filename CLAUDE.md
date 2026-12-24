@@ -11,3 +11,5 @@ Beheerapp (PWA) voor de groepen van de apps Perceelkaart, Zaaihulp, Werkplaatsbo
 - Bij elke wijziging: versie ophogen in sw.js (groepsbeheer-v1 -> v2) én onderaan index.html (#versie).
 - Eigen app-identiteit: manifest.webmanifest met "id": "/groepsbeheer/". Niet veranderen.
 - Push direct naar main, zonder pull request.
+- Tests: tests/alles.sh (uitleg in tests/README.md), draaien ook op GitHub bij elke push en pull request. Iets nieuws in de app = een
+  controle erbij. Alleen verzonnen namen en codes; tests praten nooit met het echte Google-script.

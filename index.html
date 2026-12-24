@@ -70,7 +70,7 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
 
   <section class="kaart" id="inlog" hidden>
     <h2>Beheercode Perceelkaart</h2>
-    <div class="meta">Begin met de beheercode van de Perceelkaart-groep (Scripteigenschappen → BEHEERCODE). Via die groep lopen ook de meldingen van de andere apps. De code blijft alleen op deze telefoon.</div>
+    <div class="meta">Begin met de beheercode van de Perceelkaart-groep (Scripteigenschappen → BEHEERCODE). De andere apps koppel je daarna, elk met een eigen beheercode. De code blijft alleen op deze telefoon.</div>
     <div class="rij"><input type="password" id="code" autocomplete="off" placeholder="Beheercode" aria-label="Beheercode"></div>
     <div class="rij"><button type="button" class="btn hoofd" id="bInlog">Openen</button></div>
     <div class="hint" id="inlogHint"></div>
@@ -85,7 +85,7 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
     <section class="kaart" id="erbijBox" hidden>
       <h2 id="erbijKop">Groep van een andere app erbij</h2>
       <label class="veld" for="gNaam">App</label>
-      <select id="gNaam"><option>Zaaihulp</option><option>Werkplaatsbord</option><option>Meetmaat</option><option value="">Andere…</option></select>
+      <select id="gNaam"><option>Zaaihulp</option><option>Werkplaatsbord</option><option>Meetmaat</option><option>Perceelkaart</option><option value="">Andere…</option></select>
       <label class="veld" for="gEigen" id="gEigenLbl" hidden>Naam</label><input type="text" id="gEigen" maxlength="30" hidden>
       <label class="veld" for="gUrl">Web-app-URL van het groepsscript (eindigt op /exec)</label><input type="text" id="gUrl" autocomplete="off" inputmode="url">
       <label class="veld" for="gCode">Beheercode van die groep</label><input type="password" id="gCode" autocomplete="off">
@@ -125,8 +125,7 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
 
     <section class="kaart" id="pushUitleg" hidden>
       <h2>Meldingen</h2>
-      <div class="meta">Die zet je één keer aan, bij de Perceelkaart. Daarna krijg je ze ook van <span id="pushApp"></span>, als in dat groepsscript MELD_URL en MELD_CODE staan.</div>
-      <div class="rij"><button type="button" class="btn" id="bNaarPush">Naar de meldingen</button></div>
+      <div class="meta">Het groepsscript van <span id="pushApp"></span> kan zelf nog geen meldingen sturen. Werk dat script eerst bij, dan kun je ze hier aanzetten.</div>
     </section>
 
     <section class="kaart">
@@ -146,13 +145,14 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
 <script>
 (function () {
   "use strict";
-  // Perceelkaart-groep = het meldpunt (pushmeldingen voor alle apps lopen via dit script)
+  // Perceelkaart: de groep van het inlogscherm. Elke groep staat op zichzelf: eigen code en eigen pushmeldingen.
   const HUB = { id: "perceelkaart", naam: "Perceelkaart", url: "https://script.google.com/macros/s/AKfycbwvpJ9aJ9BlLKfXnX-a8X6Hk7NOIiJP6vvBKVMMVMqVA5obgfalAXxWQtTRpVGwgNUptQ/exec" };
   // Bekende groepsscripts van de andere apps (staan ook in hun index.html, GROEP_URL_VAST); je kunt ze aanpassen bij het toevoegen
   const BEKEND = {
     Zaaihulp: "https://script.google.com/macros/s/AKfycbx0N4BV6UcKsnUqgFrGwS0X7AkFvKrcyQx196mhByMCRrxgnU3SxRy_fhlpk_fRa6G3/exec",
     Werkplaatsbord: "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec",
-    Meetmaat: "https://script.google.com/macros/s/AKfycbyHYtGu2AOAR28jzpUDGD1N4uS1oQglB_MZerpbbTP26gK3MWSnJQRagNC2LC4qXczR/exec"
+    Meetmaat: "https://script.google.com/macros/s/AKfycbyHYtGu2AOAR28jzpUDGD1N4uS1oQglB_MZerpbbTP26gK3MWSnJQRagNC2LC4qXczR/exec",
+    Perceelkaart: HUB.url
   };
   const SLEUTEL = "pkBeheer"; // eigen sleutel: niet kaart* (gaat anders mee in de back-up van de app)
   const $ = id => document.getElementById(id);
@@ -163,9 +163,9 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
   let groepen = [], actief = HUB.id;
   { const o = lees(); groepen = Array.isArray(o.groepen) ? o.groepen.filter(g => g && g.id && g.url && g.code) : o.code ? [Object.assign({ code: o.code }, HUB)] : []; actief = o.actief || HUB.id; }
   const hub = () => groepen.find(g => g.id === HUB.id);
-  const groep = () => groepen.find(g => g.id === actief) || hub();
+  const groep = () => groepen.find(g => g.id === actief) || hub() || groepen[0];
+  const alleenHub = () => groepen.length === 1 && !!hub(); // dan gaat een verkeerde code terug naar het inlogscherm; anders blijven de andere apps gewoon bereikbaar
   const standen = {}, fouten = {};
-  let swReg = null;
   const volgnr = {}; // per groep: alleen het antwoord op de laatste aanvraag telt (een trage oude lijst mag een nieuwe niet overschrijven)
   const zeg = (t, warn, id) => { const h = $(id || "hint"); h.textContent = t || ""; h.className = "hint" + (warn ? " warn" : ""); };
   function armed(b, tekst) {
@@ -190,12 +190,12 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
     return new Date(ms).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
   };
   const codeFoutTxt = g => "De beheercode van " + g.naam + " klopt niet. Hij moet minstens 6 tekens zijn en anders dan de groepscode."
-    + (g.id !== HUB.id && groepen.includes(g) ? " Tik op + Groep om hem opnieuw in te vullen." : "");
+    + (groepen.includes(g) && !alleenHub() ? " Tik op + Groep om hem opnieuw in te vullen." : "");
   // Eén groep ophalen of iets doen; de lijst komt altijd terug
   async function haal(g, body) {
     const nr = volgnr[g.id] = (volgnr[g.id] || 0) + 1;
     try {
-      const sub = g.id === HUB.id ? await pushSub() : null;
+      const sub = await pushSub(g);
       const a = await vraag(g, Object.assign(sub ? { endpoint: sub.endpoint } : {}, body || {}));
       // Verkeerde code onthouden: niet vanzelf blijven proberen, want na 10 keer gaat het beheer van die groep een uur dicht
       const codeFout = !!(a && a.fout === "beheercode");
@@ -211,8 +211,8 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
   }
   // Opdrachten na elkaar: tik je terwijl er nog iets loopt, dan wacht die tik op zijn beurt (hij gaat niet verloren)
   let inRij = 0, laatste = Promise.resolve();
-  function doe(body, melding) {
-    const g = groep(); if (!g) return Promise.resolve(false);
+  function doe(body, melding, g = groep()) {
+    if (!g) return Promise.resolve(false);
     inRij++; $("bVernieuw").disabled = true;
     if (body.actie) zeg("Bezig…");
     const klaar = laatste.then(() => groepen.includes(g) ? voerUit(g, body, melding) : false)
@@ -223,16 +223,16 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
   async function voerUit(g, body, melding) {
     const gelukt = await haal(g, body);
     if (!groepen.includes(g)) return false; // intussen weggehaald of codes vergeten
-    if (!gelukt && g.id === HUB.id && /klopt niet|geen BEHEERCODE/.test(fouten[g.id] || "")) { const f = fouten[g.id]; groepen = groepen.filter(x => x.id !== HUB.id); schrijf(); toon(); zeg(f, true, "inlogHint"); return false; }
+    if (!gelukt && alleenHub() && /klopt niet|geen BEHEERCODE/.test(fouten[g.id] || "")) { const f = fouten[g.id]; groepen = groepen.filter(x => x.id !== HUB.id); schrijf(); toon(); zeg(f, true, "inlogHint"); return false; }
     teken();
     if (g === groep() || body.actie) zeg(gelukt ? melding || "" : fouten[g.id] || g.naam + ": dat lukte niet. Probeer het nog eens.", !gelukt);
     if (gelukt && g === groep()) $("tijd").textContent = "bijgewerkt " + new Date().toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
     return gelukt;
   }
-  // Een groep met een verkeerde code niet vanzelf opnieuw proberen (de Perceelkaart wel: die gaat dan terug naar het inlogscherm)
+  // Een groep met een verkeerde code niet vanzelf opnieuw proberen (behalve als de Perceelkaart de enige is: die gaat dan terug naar het inlogscherm)
   function openGroep() {
     const g = groep();
-    if (g && g.codeFout && g.id !== HUB.id) { fouten[g.id] = codeFoutTxt(g); teken(); zeg(fouten[g.id], true); return Promise.resolve(false); }
+    if (g && g.codeFout && !alleenHub()) { fouten[g.id] = codeFoutTxt(g); teken(); zeg(fouten[g.id], true); return Promise.resolve(false); }
     return doe({}, "");
   }
   let allesBezig = false;
@@ -274,7 +274,7 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
       const b = el("button", "btn", g.naam); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-pressed", g.id === actief);
       const n = wachtAantal(g.id); if (n) b.appendChild(el("span", "teller", String(n)));
       if (fouten[g.id] && g.id !== actief) b.appendChild(el("span", "meta", " !"));
-      b.addEventListener("click", () => { actief = g.id; schrijf(); $("erbijBox").hidden = true; teken(); zeg(""); openGroep(); });
+      b.addEventListener("click", () => { actief = g.id; schrijf(); $("erbijBox").hidden = true; teken(); zeg(""); zeg("", false, "pushHint"); openGroep(); });
       box.appendChild(b);
     });
     const plus = el("button", "btn", "+ Groep"); plus.type = "button"; plus.id = "bErbij";
@@ -302,11 +302,12 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
     tekenGroepen();
     const g = groep(), stand = g && standen[g.id];
     $("bGroepWeg").hidden = !g || g.id === HUB.id; $("bGroepWeg").textContent = g ? g.naam + " uit de beheerapp halen" : "";
-    $("pushBox").hidden = !g || g.id !== HUB.id; $("pushUitleg").hidden = !g || g.id === HUB.id; $("pushApp").textContent = g ? g.naam : "";
+    const kan = !!(stand && stand.vapid); // dit groepsscript kan zelf pushmeldingen sturen
+    $("pushBox").hidden = !g || !(kan || g.id === HUB.id); $("pushUitleg").hidden = !stand || !$("pushBox").hidden; $("pushApp").textContent = g ? g.naam : "";
     const leeg = !stand;
     ["wachtBox", "instBox", "overgangBox", "blokBox"].forEach(id => { if (leeg) $(id).hidden = true; });
     $("okLijst").innerHTML = ""; $("okTel").textContent = "";
-    if (leeg) { if (g && g.id === HUB.id) pushTeken(); document.title = "Groepsbeheer"; return; }
+    if (leeg) { if (g && g.id === HUB.id) pushTeken(g); document.title = "Groepsbeheer"; return; }
     $("instBox").hidden = false;
     const l = stand.apparaten || [], per = s => l.filter(a => a.status === s).sort((x, y) => (y.laatst || 0) - (x.laatst || 0));
     const vul = (id, lijst, leegTxt) => { const ul = $(id); ul.innerHTML = ""; lijst.forEach(a => ul.appendChild(rij(a))); if (!lijst.length) ul.appendChild(el("li", "leeg", leegTxt)); };
@@ -322,7 +323,7 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
     const og = stand.overgangTot > (stand.nu || Date.now());
     $("overgangBox").hidden = !og;
     if (og) $("overgangTxt").textContent = "Tot " + new Date(stand.overgangTot).toLocaleDateString("nl-NL", { day: "numeric", month: "long" }) + " komen telefoons die al meededen (en oudere app-versies) vanzelf op toegestaan, zodat niemand ineens buitengesloten wordt. Je krijgt wel een melding per telefoon. Doet iedereen weer mee, dan kun je de overgang stoppen.";
-    if (g.id === HUB.id) pushTeken();
+    if (!$("pushBox").hidden) pushTeken(g);
     const totaal = groepen.reduce((t, x) => t + wachtAantal(x.id), 0);
     document.title = (totaal ? "(" + totaal + ") " : "") + "Groepsbeheer";
   }
@@ -334,18 +335,19 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
     $("erbijKop").textContent = eigen ? "Groep van een andere app erbij" : n + " koppelen";
     zeg("", false, "erbijHint");
   }
-  $("bNaarPush").addEventListener("click", () => { actief = HUB.id; schrijf(); $("erbijBox").hidden = true; teken(); zeg(""); $("pushBox").scrollIntoView({ block: "center" }); openGroep(); });
   $("gNaam").addEventListener("change", () => { delete $("gUrl").dataset.zelf; vulErbij(); });
   $("gUrl").addEventListener("input", () => { $("gUrl").dataset.zelf = "1"; });
   $("bErbijTerug").addEventListener("click", () => { $("erbijBox").hidden = true; });
   $("bErbijOk").addEventListener("click", async () => {
     const naam = ($("gNaam").value || $("gEigen").value).trim(), url = $("gUrl").value.trim(), code = $("gCode").value.trim();
     if (!naam || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) || !code) { zeg("Vul de app, de web-app-URL (eindigt op /exec) en de beheercode in.", true, "erbijHint"); return; }
-    if (url === HUB.url) { zeg("Dat is de Perceelkaart-groep: die staat er al.", true, "erbijHint"); return; }
+    const isHub = url === HUB.url, h = hub();
+    if (isHub && h && !h.codeFout) { zeg("Dat is de Perceelkaart-groep: die staat er al.", true, "erbijHint"); return; }
     const oud = groepen.find(x => x.url === url); // staat er al: alleen naam en code bijwerken, geen tweede tabblad
-    const g = { id: "g" + Date.now().toString(36), naam: naam.slice(0, 30), url, code };
+    const g = { id: oud ? oud.id : isHub ? HUB.id : "g" + Date.now().toString(36), naam: isHub ? HUB.naam : naam.slice(0, 30), url, code };
+    if (oud && oud.push) g.push = true;
     zeg("Even proberen…", false, "erbijHint");
-    if (!(await haal(g))) { zeg(fouten[g.id], true, "erbijHint"); delete fouten[g.id]; return; }
+    if (!(await haal(g))) { zeg(fouten[g.id], true, "erbijHint"); if (!oud) delete fouten[g.id]; return; }
     if (oud) groepen = groepen.map(x => x === oud ? g : x); else groepen.push(g);
     actief = g.id; schrijf();
     $("erbijBox").hidden = true; $("gCode").value = ""; delete $("gUrl").dataset.zelf; teken(); zeg(naam + (oud ? " bijgewerkt." : " erbij."));
@@ -353,50 +355,76 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
   $("bGroepWeg").addEventListener("click", e => {
     const g = groep(); if (!g || g.id === HUB.id) return;
     if (!armed(e.currentTarget, "Tik nog eens")) return;
-    groepen = groepen.filter(x => x.id !== g.id); delete standen[g.id]; delete fouten[g.id]; actief = HUB.id; schrijf(); teken(); doe({}, g.naam + " uit de beheerapp gehaald (in de groep zelf verandert niks).");
+    pushWeg(g);
+    groepen = groepen.filter(x => x.id !== g.id); delete standen[g.id]; delete fouten[g.id]; actief = groep().id; schrijf(); teken(); doe({}, g.naam + " uit de beheerapp gehaald (in de groep zelf verandert niks).");
   });
-  // ---------- Pushmeldingen (alleen via de Perceelkaart-groep) ----------
+  // ---------- Pushmeldingen (per groep apart) ----------
+  // Elke groep heeft een eigen abonnement bij zijn eigen script, met de sleutel van dat script. De browser geeft één abonnement
+  // per service worker-bereik: de Perceelkaart gebruikt het gewone bereik (zo was het al), de andere groepen ./meld/<id>/.
   const kanPush = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const iosBrowser = () => /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
-  async function reg() {
+  const swRegs = {};
+  async function reg(id) {
     if (!("serviceWorker" in navigator)) return null;
-    if (!swReg) swReg = await navigator.serviceWorker.register("sw.js").catch(() => null);
-    return swReg;
+    id = id || HUB.id;
+    if (!swRegs[id]) swRegs[id] = await (id === HUB.id ? navigator.serviceWorker.register("sw.js") : navigator.serviceWorker.register("sw.js", { scope: "./meld/" + id + "/" })).catch(() => null);
+    return swRegs[id];
   }
-  async function pushSub() { try { const r = await reg(); return r && r.pushManager ? await r.pushManager.getSubscription() : null; } catch (e) { return null; } }
+  // Aanmelden kan pas als de service worker van dit bereik draait
+  async function regActief(id) {
+    const r = await reg(id), w = r && !r.active && (r.installing || r.waiting);
+    if (w) await new Promise(klaar => { const t = setTimeout(klaar, 15000); w.addEventListener("statechange", () => { if (w.state === "activated" || w.state === "redundant") { clearTimeout(t); klaar(); } }); });
+    return r;
+  }
+  // g.push: op deze telefoon aangezet (anders hoeft er voor die groep geen service worker te komen)
+  async function pushSub(g) { if (!g || (g.id !== HUB.id && !g.push)) return null; try { const r = await reg(g.id); return r && r.pushManager ? await r.pushManager.getSubscription() : null; } catch (e) { return null; } }
   const b64uBytes = s => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
-  async function pushConfig() {
-    const h = hub(); if (!h) return;
-    try { const c = await caches.open("pk-beheer-push"), oud = await c.match("config").then(r => r && r.json()).catch(() => null);
-      await c.put("config", new Response(JSON.stringify({ url: h.url, beheer: h.code, laatst: (oud && oud.beheer === h.code && oud.laatst) || Date.now() }), { headers: { "Content-Type": "application/json" } })); } catch (e) {}
+  const cfgSleutel = g => g.id === HUB.id ? "config" : "config-" + g.id; // zelfde namen in sw.js
+  async function pushConfig(g) {
+    try { const c = await caches.open("pk-beheer-push"), k = cfgSleutel(g), oud = await c.match(k).then(r => r && r.json()).catch(() => null);
+      if (!groepen.includes(g)) return;
+      await c.put(k, new Response(JSON.stringify({ url: g.url, beheer: g.code, naam: g.naam, laatst: (oud && oud.beheer === g.code && oud.laatst) || Date.now() }), { headers: { "Content-Type": "application/json" } })); } catch (e) {}
   }
-  async function pushTeken() {
-    const stand = standen[HUB.id], sub = await pushSub(), aan = !!(sub && stand && stand.aangemeld);
+  // Groep weg van deze telefoon: abonnement, kopie van de code en eigen service worker opruimen
+  async function pushWeg(g) {
+    const sub = await pushSub(g);
+    if (sub) { await sub.unsubscribe().catch(() => {}); vraag(g, { actie: "afmelden", endpoint: sub.endpoint }).catch(() => {}); }
+    await caches.open("pk-beheer-push").then(c => c.delete(cfgSleutel(g))).catch(() => {});
+    if (g.id !== HUB.id && g.push) { const r = await reg(g.id); delete swRegs[g.id]; if (r && r.unregister) await r.unregister().catch(() => {}); }
+  }
+  async function pushTeken(g) {
+    const stand = standen[g.id], sub = await pushSub(g), aan = !!(sub && stand && stand.aangemeld);
+    if (g !== groep()) return; // intussen naar een ander tabblad
     $("bPush").textContent = aan ? "Meldingen uit" : "Meldingen aan"; $("bPush").className = "btn" + (aan ? "" : " hoofd"); $("bTest").hidden = !aan;
     if (!kanPush()) { $("bPush").disabled = true; $("pushTxt").textContent = iosBrowser() ? "Op een iPhone kan dat alleen als je deze pagina eerst op je beginscherm zet: Deel (of ••• → Deel) → Zet op beginscherm, en hem daarvandaan opent." : "Deze browser kan geen meldingen geven. Je krijgt wel de mail."; return; }
-    $("pushTxt").textContent = aan ? "Aan: je krijgt een melding als er bij een van je apps een nieuwe telefoon bij de groep komt." : "Krijg een melding als er bij een van je apps een nieuwe telefoon bij de groep komt.";
-    if (aan) pushConfig();
+    $("pushTxt").textContent = (aan ? "Aan: je krijgt" : "Krijg") + " een melding als er bij " + g.naam + " een nieuwe telefoon bij de groep komt. Elke app zet je apart aan.";
+    if (aan) pushConfig(g);
   }
   $("bPush").addEventListener("click", async () => {
-    const stand = standen[HUB.id], sub0 = await pushSub();
-    if (sub0 && stand && stand.aangemeld) { await sub0.unsubscribe().catch(() => {}); await doe({ actie: "afmelden", endpoint: sub0.endpoint }, "Meldingen uit."); return; }
+    const g = groep(); if (!g) return;
+    const stand = standen[g.id], sub0 = await pushSub(g);
+    if (sub0 && stand && stand.aangemeld) { await sub0.unsubscribe().catch(() => {}); await doe({ actie: "afmelden", endpoint: sub0.endpoint }, "Meldingen van " + g.naam + " uit.", g); return; }
+    const zegPush = (t, warn) => { if (g === groep()) zeg(t, warn, "pushHint"); };
     try {
       if (!stand || !stand.vapid) throw new Error("geen sleutel van het groepsscript");
       const toestemming = await Notification.requestPermission();
-      if (toestemming !== "granted") { zeg("Meldingen zijn niet toegestaan. Zet ze aan in de instellingen van de telefoon (bij deze app of de browser) en probeer het opnieuw.", true, "pushHint"); return; }
-      const r = await reg();
+      if (toestemming !== "granted") { zegPush("Meldingen zijn niet toegestaan. Zet ze aan in de instellingen van de telefoon (bij deze app of de browser) en probeer het opnieuw.", true); return; }
+      const r = await regActief(g.id);
+      if (!r) throw new Error("de service worker start niet");
       let sub = await r.pushManager.getSubscription();
       if (sub) await sub.unsubscribe().catch(() => {});
       sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(stand.vapid) });
-      await pushConfig();
-      if (!(await doe({ actie: "abonnement", abonnement: sub.toJSON(), endpoint: sub.endpoint }, ""))) throw new Error("het groepsscript heeft deze telefoon niet aangemeld");
-      zeg("Meldingen aan. Tik op Testmelding om het te proberen.", false, "pushHint");
-    } catch (e) { zeg("Meldingen aanzetten lukte niet: " + ((e && e.message) || e) + ".", true, "pushHint"); }
+      g.push = true; schrijf();
+      await pushConfig(g);
+      if (!(await doe({ actie: "abonnement", abonnement: sub.toJSON(), endpoint: sub.endpoint }, "", g))) throw new Error("het groepsscript heeft deze telefoon niet aangemeld");
+      zegPush("Meldingen aan. Tik op Testmelding om het te proberen.", false);
+    } catch (e) { zegPush("Meldingen aanzetten lukte niet: " + ((e && e.message) || e) + ".", true); }
   });
   $("bTest").addEventListener("click", async () => {
+    const g = groep();
     zeg("Bezig…", false, "pushHint");
-    const gelukt = await doe({ actie: "test" }, "");
-    zeg(gelukt ? "Testmelding verstuurd: die komt binnen een paar seconden." : "Testmelding versturen lukte niet.", !gelukt, "pushHint");
+    const gelukt = await doe({ actie: "test" }, "", g);
+    if (g === groep()) zeg(gelukt ? "Testmelding verstuurd: die komt binnen een paar seconden." : "Testmelding versturen lukte niet.", !gelukt, "pushHint");
   });
   // ---------- Knoppen ----------
   $("bVernieuw").addEventListener("click", () => allesHalen(true));
@@ -406,24 +434,26 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
   $("bOvergang").addEventListener("click", e => { if (!armed(e.currentTarget, "Tik nog eens: overgang stoppen")) return; doe({ actie: "overgangStop" }, "Overgang gestopt: nieuwe telefoons moeten nu door jou toegestaan worden."); });
   $("bUit").addEventListener("click", async e => {
     if (!armed(e.currentTarget, "Tik nog eens")) return;
-    const h = hub();
+    const oud = groepen;
     groepen = []; actief = HUB.id; schrijf(); [standen, fouten].forEach(o => Object.keys(o).forEach(k => delete o[k])); toon();
-    // Ook de kopie van de code voor de pushmeldingen weg, en de meldingen op deze telefoon uit
+    // Ook de kopie van de codes voor de pushmeldingen weg, en de meldingen op deze telefoon uit
     await caches.delete("pk-beheer-push").catch(() => {});
-    const sub = await pushSub();
-    if (sub) { await sub.unsubscribe().catch(() => {}); if (h) vraag(h, { actie: "afmelden", endpoint: sub.endpoint }).catch(() => {}); }
+    for (const g of oud) await pushWeg(g);
+    await caches.delete("pk-beheer-push").catch(() => {}); // pushWeg opent hem nog even
   });
   $("bInlog").addEventListener("click", () => {
     const c = $("code").value.trim(); if (!c) { zeg("Vul de beheercode in.", true, "inlogHint"); return; }
     groepen = [Object.assign({ code: c }, HUB)].concat(groepen.filter(g => g.id !== HUB.id)); actief = HUB.id; schrijf(); toon(); doe({}, "");
   });
   $("code").addEventListener("keydown", e => { if (e.key === "Enter") $("bInlog").click(); });
-  function toon() { const ok = !!hub(); $("inlog").hidden = ok; $("beheer").hidden = !ok; if (!ok) setTimeout(() => $("code").focus(), 0); else teken(); }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && hub()) allesHalen(); });
-  // Uit een melding: ?app=Zaaihulp → die groep openen
-  { const app = new URLSearchParams(location.search).get("app"); const g = app && groepen.find(x => x.naam.toLowerCase() === app.toLowerCase()); if (g) { actief = g.id; schrijf(); } }
+  function toon() { const ok = groepen.length > 0; $("inlog").hidden = ok; $("beheer").hidden = !ok; if (!ok) setTimeout(() => $("code").focus(), 0); else teken(); }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && groepen.length) allesHalen(); });
+  // Uit een melding: ?groep=<id> of ?app=Zaaihulp → die groep openen
+  { const q = new URLSearchParams(location.search), id = q.get("groep"), app = q.get("app"), g = (id && groepen.find(x => x.id === id)) || (app && groepen.find(x => x.naam.toLowerCase() === app.toLowerCase())); if (g) { actief = g.id; schrijf(); }
+    if (id || app) history.replaceState(null, "", location.pathname); } // opnieuw laden: dan het tabblad waar je het laatst was
+  if (groep()) actief = groep().id;
   toon();
-  if (hub()) allesHalen();
+  if (groepen.length) allesHalen();
   reg();
 })();
 </script>

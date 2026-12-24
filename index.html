@@ -78,8 +78,12 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
 
   <div id="beheer" hidden>
     <div class="groepen" id="groepen" role="tablist"></div>
+    <div id="koppelBox" hidden>
+      <div class="meta" style="margin-top:10px">Nog niet gekoppeld</div>
+      <div class="groepen" id="koppel"></div>
+    </div>
     <section class="kaart" id="erbijBox" hidden>
-      <h2>Groep van een andere app erbij</h2>
+      <h2 id="erbijKop">Groep van een andere app erbij</h2>
       <label class="veld" for="gNaam">App</label>
       <select id="gNaam"><option>Zaaihulp</option><option>Werkplaatsbord</option><option>Meetmaat</option><option value="">Andere…</option></select>
       <label class="veld" for="gEigen" id="gEigenLbl" hidden>Naam</label><input type="text" id="gEigen" maxlength="30" hidden>
@@ -87,6 +91,7 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
       <label class="veld" for="gCode">Beheercode van die groep</label><input type="password" id="gCode" autocomplete="off">
       <div class="rij"><button type="button" class="btn hoofd" id="bErbijOk">Toevoegen</button><button type="button" class="btn" id="bErbijTerug">Annuleren</button></div>
       <div class="hint" id="erbijHint"></div>
+      <div class="meta">De beheercode is de BEHEERCODE uit de scripteigenschappen van díe app. Elke app heeft zijn eigen link en code.</div>
     </section>
 
     <div class="rij"><button type="button" class="btn" id="bVernieuw">Vernieuwen</button><span class="meta" id="tijd"></span></div>
@@ -116,6 +121,12 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
       <div class="meta" id="pushTxt">Krijg een melding als er bij een van je apps een nieuwe telefoon bij de groep komt.</div>
       <div class="rij"><button type="button" class="btn hoofd" id="bPush">Meldingen aan</button><button type="button" class="btn" id="bTest" hidden>Testmelding</button></div>
       <div class="hint" id="pushHint"></div>
+    </section>
+
+    <section class="kaart" id="pushUitleg" hidden>
+      <h2>Meldingen</h2>
+      <div class="meta">Die zet je één keer aan, bij de Perceelkaart. Daarna krijg je ze ook van <span id="pushApp"></span>, als in dat groepsscript MELD_URL en MELD_CODE staan.</div>
+      <div class="rij"><button type="button" class="btn" id="bNaarPush">Naar de meldingen</button></div>
     </section>
 
     <section class="kaart">
@@ -276,12 +287,22 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
       vulErbij();
     });
     box.appendChild(plus);
+    // Bekende apps die nog niet gekoppeld zijn: elk een eigen knop, met de link al ingevuld
+    const los = Object.keys(BEKEND).filter(n => !groepen.some(g => g.naam === n || g.url === BEKEND[n])), kb = $("koppel");
+    kb.innerHTML = ""; $("koppelBox").hidden = !los.length;
+    los.forEach(n => {
+      const b = el("button", "btn", n + " koppelen"); b.type = "button";
+      b.addEventListener("click", () => {
+        $("gNaam").value = n; delete $("gUrl").dataset.zelf; $("gCode").value = ""; $("erbijBox").hidden = false; vulErbij(); $("gCode").focus();
+      });
+      kb.appendChild(b);
+    });
   }
   function teken() {
     tekenGroepen();
     const g = groep(), stand = g && standen[g.id];
     $("bGroepWeg").hidden = !g || g.id === HUB.id; $("bGroepWeg").textContent = g ? g.naam + " uit de beheerapp halen" : "";
-    $("pushBox").hidden = !g || g.id !== HUB.id;
+    $("pushBox").hidden = !g || g.id !== HUB.id; $("pushUitleg").hidden = !g || g.id === HUB.id; $("pushApp").textContent = g ? g.naam : "";
     const leeg = !stand;
     ["wachtBox", "instBox", "overgangBox", "blokBox"].forEach(id => { if (leeg) $(id).hidden = true; });
     $("okLijst").innerHTML = ""; $("okTel").textContent = "";
@@ -310,8 +331,10 @@ select { width: 100%; min-height: 46px; border: 1px solid var(--line); border-ra
     const n = $("gNaam").value, eigen = !n;
     $("gEigen").hidden = $("gEigenLbl").hidden = !eigen;
     if (!$("gUrl").dataset.zelf) $("gUrl").value = BEKEND[n] || "";
+    $("erbijKop").textContent = eigen ? "Groep van een andere app erbij" : n + " koppelen";
     zeg("", false, "erbijHint");
   }
+  $("bNaarPush").addEventListener("click", () => { actief = HUB.id; schrijf(); $("erbijBox").hidden = true; teken(); zeg(""); $("pushBox").scrollIntoView({ block: "center" }); openGroep(); });
   $("gNaam").addEventListener("change", () => { delete $("gUrl").dataset.zelf; vulErbij(); });
   $("gUrl").addEventListener("input", () => { $("gUrl").dataset.zelf = "1"; });
   $("bErbijTerug").addEventListener("click", () => { $("erbijBox").hidden = true; });

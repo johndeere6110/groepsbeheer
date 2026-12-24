@@ -1,0 +1,30 @@
+name: Tests
+# Draait tests/alles.sh bij elke push en elke pull request. Het groepsscript is nagebootst: er gaat niks naar Google.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Playwright met Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps --only-shell chromium
+      - name: Alle tests
+        run: tests/alles.sh
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: tests-uit
+          path: tests/uit
+          if-no-files-found: ignore

@@ -10,3 +10,5 @@ De beheerapp voor de groepen van de Perceelkaart, Zaaihulp, Werkplaatsbord en Me
 - De afspraak die elk groepsscript volgt: https://github.com/johndeere6110/perceelkaart/blob/main/groep/BEHEER-AFSPRAAK.md
 
 Installeren: open het adres in Chrome (Android) → ⋮ → *App installeren*; iPhone: Safari → Deel → *Zet op beginscherm*.
+
+Tests: `tests/alles.sh`, uitleg in [tests/README.md](tests/README.md).
